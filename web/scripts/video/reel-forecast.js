@@ -72,7 +72,8 @@ export async function forecastReel(sprint) {
     const ln = svg.querySelector(".ln"), dot = svg.querySelector(".dot");
     dot.__along = (k) => { const p = ln.getPointAtLength((((k % 1) + 1) % 1) * ln.getTotalLength()); dot.setAttribute("cx", p.x); dot.setAttribute("cy", p.y); };
     const C = N.circuit || {};
-    const facts = [["Laps", C.n_laps], ["Lap", T.length_m && `${(T.length_m / 1000).toFixed(2)} km`], ["Safety car", M.p_sc != null && pct(M.p_sc)]]
+    const km = M.identity?.length_km || (T.length_m && T.length_m / 1000);   // the official lap length; the drawn track measures a little short
+    const facts = [["Laps", C.n_laps], ["Lap", km && `${km.toFixed(3)} km`], ["Safety car", M.p_sc != null && pct(M.p_sc)]]
       .filter(([, v]) => v).map(([a, b], i) => { const f = h("div", {}, h("span", {}, a), h("b", {}, String(b))); tw(f, t + (i + 2) * BEAT, 0.35, { o: 0, y: 30 }, { o: 1, y: 0 }); cue(t + (i + 2) * BEAT, "tick"); return f; });
     scene("circuit", t, 7.5 * BAR, ...heading(t, title, place), h("div", { class: "facts" }, facts), svg);
     tw(ln, t + 0.2, 1.6, { dash: 1 }, { dash: 0 }, "inOut");
