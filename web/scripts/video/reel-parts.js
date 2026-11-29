@@ -17,7 +17,7 @@ export const shortTeam = (t) => String(t || "").replace(/ (Racing|F1 Team)$/, ""
 
 // the 3D model's credit (CC BY) joins the credit line at the bottom of every frame
 export function carCredit(credits, team) {
-  const c = credits.find((x) => String(x.used_for || "").includes(team)) || credits[0];
+  const c = credits.find((x) => String(x.used_for || "").includes(team)) || credits.find((x) => String(x.used_for || "").includes("without a model of their own")) || credits[0];
   const el = document.querySelector(".credit");
   if (c && el) el.textContent += ` · 3D car: ${c.title} by ${c.author}, ${c.licence} (${c.url}), adapted`;
 }

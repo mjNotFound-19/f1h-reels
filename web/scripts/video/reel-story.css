@@ -23,6 +23,9 @@ html.story, html.story body { width: 1080px; height: 1920px; }
 .story .circuit svg { top: auto; bottom: 230px; right: 40px; width: 1000px; height: 900px; } .story .circuit .facts { flex-direction: row; width: auto; }
 .story .plan { flex-wrap: wrap; gap: 18px; margin-top: 120px; justify-content: center; } .story .tyre { width: 220px; height: 220px; }
 .story .plan + .sub { text-align: center; margin-top: 70px; font-size: 36px; }
+.story .congrats { margin-top: 80px; gap: 40px; } .story .congrat { grid-template-columns: 1fr 300px; grid-template-areas: "p pic" "n n"; gap: 10px 20px; height: 500px; padding: 34px 40px; align-content: center; }
+.story .cp { grid-area: p; font-size: 190px; } .story .congrat > div:nth-child(2) { grid-area: n; } .story .cn { font-size: 66px; } .story .cw { font-size: 34px; } .story .cpts { font-size: 30px; }
+.story .cpic { right: 4px; height: 390px; } .story .clogo { right: 90px; height: 260px; }
 .story .end .logo { font-size: 120px; } .story .end .url { font-size: 64px; } .story .end .line { font-size: 30px; padding: 0 70px; }
 .story .carhost { right: -140px; left: -140px; width: auto; bottom: 330px; height: 900px; }
 .story .flyby { width: 1300px; top: 40%; }

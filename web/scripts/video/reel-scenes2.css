@@ -14,6 +14,13 @@
 .tyre { display: inline-grid; place-items: center; width: 190px; height: 190px; border-radius: 50%; border: 24px solid var(--tc); background: #111; font: 900 70px/1 Tektur, sans-serif; box-shadow: 0 0 40px color-mix(in srgb, var(--tc) 40%, transparent); }
 .arrow { font: 600 60px/1 "Fira Code", monospace; color: var(--muted); }
 
+.congrats { display: grid; gap: 30px; margin-top: 60px; max-width: 1500px; }
+.congrat { position: relative; overflow: hidden; display: grid; grid-template-columns: 270px 1fr 300px; align-items: center; gap: 36px; height: 270px; padding: 0 40px; border-radius: 18px; transform-origin: 0 50%;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--c) 45%, #0b0d11), #0f1218 75%); border: 1px solid var(--line); box-shadow: inset 8px 0 0 var(--c); }
+.cp { font: 900 170px/1 Tektur, sans-serif; } .cn { font: 900 64px/1.05 Tektur, sans-serif; text-transform: uppercase; }
+.cw { font: 600 30px/1.2 Inter, sans-serif; margin-top: 12px; } .cpts { font: 500 26px/1 "Fira Code", monospace; color: var(--muted); margin-top: 14px; }
+.cpic { position: absolute; right: 50px; bottom: 0; height: 260px; } .clogo { position: absolute; right: 100px; top: 50%; height: 170px; transform: translateY(-50%); }
+
 .end .cam { display: grid; place-content: center; text-align: center; padding: 0; gap: 26px; }
 .end .logo { font: 600 150px/1 "Fira Code", monospace; transform-origin: 50% 50%; } .end .logo b { color: var(--red); font-weight: 600; }
 .end .url { position: relative; overflow: hidden; font: 600 72px/1.2 "Fira Code", monospace; } .end .url b { color: var(--red); font-weight: 600; }

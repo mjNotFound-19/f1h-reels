@@ -1,14 +1,32 @@
 // The result reel, after a race. Cut on the beat (116 BPM): lights, lights out on the winner, the podium, did the
-// model call it, the season, the end card. 11 bars.
+// model call it, the season, congratulations (some races), the end card. 11 bars, or 13 with congratulations.
 import { tw, h, count, cue, BEAT, BAR } from "./reel-engine.js";
 import { stage, scene, letters, slam, wipe, sweep, lights } from "./reel-fx.js";
 import { S, pct, color, fullName, lastName, img, cut, heading, endCard, shortTeam, carCredit } from "./reel-parts.js";
 import { carShot } from "./reel-car.js";
 
+// Congratulations for one race's reel, by "year-round". Only for places that can no longer change: checked by hand
+// against the official points. 2026 R22: one race left (no sprint; 25 points for a driver, 43 for a team), leads of 34 and 75.
+const CONGRATS = { "2026-22": [{ driver: "VER", place: 2 }, { team: "Ferrari", place: 2 }] };
+
+// the cards to show, with points from the site's standings; one whose place no longer matches them is left out
+function congrats(L) {
+  const st = S.standings || {};
+  return (CONGRATS[`${L.year}-${L.round}`] || []).map((c) => {
+    const list = (c.driver ? st.drivers : st.teams) || [];
+    const row = list[c.place - 1];
+    if (!row || (c.driver ? row.Driver !== c.driver : row.Team !== c.team)) return null;
+    return { place: c.place, name: c.driver ? fullName(c.driver) : c.team, what: c.driver ? "Drivers' Championship" : "Constructors' Championship",
+      points: row.points, color: color(row.Team), pic: c.driver ? cut(c.driver) : ((S.team_logos || {})[c.team] || "").replace("h_96", "h_400"), logo: !c.driver };
+  }).filter(Boolean);
+}
+
 export async function resultReel() {
   const L = S.last, R = L.results || [], win = R[0];
   const race = (S.races || []).find((r) => r.year === L.year && r.round === L.round);
-  const PD = (race?.predictions?.backtest_post_quali || race?.predictions?.backtest_pre_weekend)?.drivers || [];
+  // the forecast that was really published, when there is one; else the same model re-run on what was known then
+  const pre = race?.predictions?.pre_race;
+  const PD = (pre || race?.predictions?.backtest_post_quali || race?.predictions?.backtest_pre_weekend)?.drivers || [];
   const P = Object.fromEntries(PD.map((d) => [d.Driver, d])), fav = PD.slice().sort((a, b) => b.win - a.win)[0];
   const bench = ((S.benchmarks || {})[String(S.season)]?.per_race || []).filter((r) => r.mode === "post_quali").sort((a, b) => a.round - b.round);
   const thisB = bench.find((r) => r.round === L.round && r.year === L.year);
@@ -65,7 +83,7 @@ export async function resultReel() {
     wipe(t, "#ff3b3b");
     const podF = PD.slice().sort((a, b) => b.podium - a.podium).slice(0, 3).map((d) => d.Driver);
     const hit = R.slice(0, 3).filter((r) => podF.includes(r.Driver)).length, won = !!fav && fav.Driver === win.Driver;
-    const closer = thisB ? 1 - thisB.model_rps / thisB.grid_rps : null;
+    const sc = pre?.metrics || thisB, closer = sc?.grid_rps ? 1 - sc.model_rps / sc.grid_rps : null;
     const v = [h("b", { class: won ? "ok" : "bad" }, fav ? (won ? "YES" : "NO") : "–"), h("b", {}, "–"), h("b", { class: closer > 0 ? "ok" : "bad" }, "–")];
     const rows = [
       [v[0], "Favourite won", fav ? `${fullName(fav.Driver)}, ${pct(fav.win)}` : "no stored forecast"],
@@ -93,8 +111,24 @@ export async function resultReel() {
     });
     const big = h("div", { class: "bigstat" }, h("b", {}, `${better}/${bench.length}`), h("span", {}, "races closer than the starting grid"));
     slam(big, t + 2 * BEAT, { from: 1.4, flashOn: false }); sweep(big.firstChild, t + 3 * BEAT);
-    scene("", t, 9 * BAR, ...heading(t, `${S.season} season · after qualifying`, "The model vs the grid"), big, h("div", { class: "chart" }, h("div", { class: "axis" }), cols));
+    scene("", t, 9 * BAR, ...heading(t, `${S.season} season · ${thisB ? "after qualifying" : `through round ${bench[bench.length - 1].round}`}`, "The model vs the grid"), big, h("div", { class: "chart" }, h("div", { class: "axis" }), cols));
   }
-  endCard(9 * BAR, 11 * BAR, "A forecast before every race. Scored in public after it.");
-  return { duration: 11 * BAR + 0.6, poster: OUT + 1.6 };
+  // congratulations
+  t = 9 * BAR;
+  const cards = congrats(L);
+  if (cards.length) {
+    wipe(t, cards[0].color);
+    const rows = cards.map((c, i) => {
+      const card = h("div", { class: "congrat", style: `--c:${c.color}` },
+        h("div", { class: "cp" }, `P${c.place}`),
+        h("div", {}, h("div", { class: "cn" }, c.name), h("div", { class: "cw" }, c.what), h("div", { class: "cpts" }, `${Math.round(c.points)} points`)),
+        img(c.pic, c.logo ? "clogo" : "cpic"));
+      slam(card, t + (1 + 2 * i) * BEAT, { from: 1.25, flashOn: false });
+      return card;
+    });
+    scene("", t, t + 2 * BAR, ...heading(t, `${S.season} season · place secured`, "Congratulations"), h("div", { class: "congrats" }, rows));
+    t += 2 * BAR;
+  }
+  endCard(t, t + 2 * BAR, "A forecast before every race. Scored in public after it.");
+  return { duration: t + 2 * BAR + 0.6, poster: OUT + 1.6 };
 }
