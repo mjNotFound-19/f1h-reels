@@ -4,7 +4,8 @@
 #   bash web/scripts/make-video-parts.sh part  <kind> <url> <name> <story|wide> <i> <N>   render slice i of N -> docs/video/parts/seg-<i>.mp4
 #   bash web/scripts/make-video-parts.sh merge <kind> <url> <name> <story|wide>           join the slices, add the soundtrack, make the files
 # The files match make-video.sh's: wide -> <name>-4k.mp4, <name>-linkedin.mp4, <name>.mp4, <name>-thumbnail.jpg,
-# <name>-render.log; story -> <name>-story-4k.mp4, <name>-story.mp4. Settings (env): REEL_FPS (wide frame rate), REEL_STORY_DPR.
+# <name>-render.log; story -> <name>-story-4k.mp4, <name>-story.mp4. Settings (env): REEL_FPS (wide frame rate), REEL_STORY_DPR,
+# REEL_STORY_BPM (tempo the story is cut to), REEL_STORY_SILENT=1 (no music credit).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 STAGE="$1" KIND="$2" URL="$3" NAME="$4" ONLY="$5"
@@ -16,7 +17,7 @@ FPS=$([ "$ONLY" = story ] && echo 60 || echo "${REEL_FPS:-120}")
 if [ "$STAGE" = part ]; then
   I="$6" N="$7"
   if [ "$ONLY" = story ]; then
-    REEL_PART="$I/$N" REEL_DPR="${REEL_STORY_DPR:-${REEL_DPR:-2}}" node web/scripts/render-video.mjs "$KIND" "$URL" docs/video story
+    REEL_PART="$I/$N" REEL_BPM="${REEL_STORY_BPM:-}" REEL_SILENT="${REEL_STORY_SILENT:-}" REEL_DPR="${REEL_STORY_DPR:-${REEL_DPR:-2}}" node web/scripts/render-video.mjs "$KIND" "$URL" docs/video story
   else
     REEL_PART="$I/$N" REEL_FPS="$FPS" node web/scripts/render-video.mjs "$KIND" "$URL" docs/video
   fi

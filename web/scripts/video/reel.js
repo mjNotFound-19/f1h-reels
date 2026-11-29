@@ -9,7 +9,7 @@ import { forecastReel } from "./reel-forecast.js";
 const KIND = window.__KIND || "result";
 stage.prepend(h("div", { id: "contours" }), h("div", { id: "glow" }));
 stage.append(h("div", { id: "grain" }), h("div", { id: "vignette" }), h("div", { class: "brand", html: "&lt;f1<b>.</b>h&gt;" }),
-  h("div", { class: "credit" }, "Driver photos: Formula 1 · Forecast and scoring: the f1.h model · Music: original, made for f1.h"));
+  h("div", { class: "credit" }, "Driver photos: Formula 1 · Forecast and scoring: the f1.h model" + (window.__SILENT ? "" : " · Music: original, made for f1.h")));
 const { duration, poster } = await (KIND === "result" ? resultReel() : forecastReel(KIND === "sprint"));
 seek(0);
 // every picture and font loaded before the first frame (a picture that failed is hidden, never half-drawn)
