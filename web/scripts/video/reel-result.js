@@ -1,4 +1,4 @@
-// The result reel, after a race. Cut on the beat (126 BPM): lights, lights out on the winner, the podium, did the
+// The result reel, after a race. Cut on the beat (116 BPM): lights, lights out on the winner, the podium, did the
 // model call it, the season, the end card. 11 bars.
 import { tw, h, count, cue, BEAT, BAR } from "./reel-engine.js";
 import { stage, scene, letters, slam, wipe, sweep, lights } from "./reel-fx.js";

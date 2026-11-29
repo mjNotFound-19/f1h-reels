@@ -95,6 +95,45 @@ def sub(freq, dur, level=1.0):
     return np.tanh(1.3 * x) * env(n, 0.004, 0.05, 0.85, 0.03) * level
 
 
+def dnb_kick(level=1.0):
+    """Short and tight: at 174 BPM a long kick would blur into the bass."""
+    n = int(0.22 * SR); t = np.arange(n) / SR
+    body = np.sin(2 * np.pi * np.cumsum(52 + 190 * np.exp(-t / 0.018)) / SR) * np.exp(-t / 0.085)
+    click = filt(rng.standard_normal(n), 'high', 3000) * np.exp(-t / 0.003) * 0.4
+    return np.tanh(2.0 * (body + click)) * level
+
+
+def snare(level=1.0, tight=False):
+    """The backbeat: a tuned body (about 200 Hz), a crack, and a noise tail."""
+    n = int((0.12 if tight else 0.26) * SR); t = np.arange(n) / SR
+    body = np.sin(2 * np.pi * np.cumsum(192 + 120 * np.exp(-t / 0.012)) / SR) * np.exp(-t / (0.03 if tight else 0.07))
+    nz = rng.standard_normal(n)
+    crack = filt(nz, 'band', [1500, 9000]) * np.exp(-t / (0.02 if tight else 0.06))
+    air = filt(nz, 'high', 6000) * np.exp(-t / (0.02 if tight else 0.1)) * 0.35
+    return np.tanh(1.8 * (0.8 * body + 1.1 * crack + air)) * level
+
+
+def ride(level=1.0):
+    n = int(0.28 * SR); t = np.arange(n) / SR
+    ring = sum(np.sin(2 * np.pi * f * t + p) for f, p in ((5210, 0), (6840, 1), (8130, 2), (9470, 3))) * 0.1
+    return (filt(rng.standard_normal(n), 'high', 8000) * 0.5 + ring) * np.exp(-t / 0.09) * level
+
+
+def reese(freq, dur, bright=0.5, wobble=0.0):
+    """The growling bass: detuned saws beating against each other through a moving filter, with grit. Stereo, and
+    kept above 90 Hz: the sub underneath is a separate mono sine. wobble: filter sweeps per second."""
+    n = int(dur * SR); t = np.arange(n) / SR; out = np.zeros((n, 2))
+    for ch, spread in ((0, 1.0), (1, -1.0)):
+        for d in (-0.009, -0.003, 0.004, 0.010):
+            f = freq * (1 + d * spread)
+            out[:, ch] += 2 * ((f * t + rng.uniform(0, 1)) % 1.0) - 1
+    out = np.tanh(0.7 * out)
+    k = 0.5 + 0.5 * np.sin(2 * np.pi * wobble * t - np.pi / 2) if wobble else np.exp(-t / 0.18)
+    k = (k * (0.35 + 0.65 * bright))[:, None]
+    x = filt(out, 'low', 420) * (1 - k) + filt(out, 'low', 900 + 2600 * bright) * k
+    return filt(np.tanh(1.5 * x), 'high', 90) * env(n, 0.004, 0.05, 1.0, 0.025)[:, None]
+
+
 def riser(dur, level=1.0):
     """Noise sweeping up and a tone rising an octave, building to the end."""
     n = int(dur * SR); t = np.arange(n) / n

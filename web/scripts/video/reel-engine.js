@@ -1,7 +1,7 @@
 // Timing engine for the f1.h reel: every moving value is a track over time, and seek(t) sets them all.
 // seek(t) is a pure function of t, so a frame looks the same whatever the machine's speed.
-// Tempo: the cut is locked to the soundtrack (126 BPM, or window.__BPM); cue() records where the sound effects go.
-export const BPM = window.__BPM || 126, BEAT = 60 / BPM, BAR = 4 * BEAT;
+// Tempo: the cut is locked to the soundtrack (116 BPM under 174 BPM drum and bass, or window.__BPM); cue() records where the sound effects go.
+export const BPM = window.__BPM || 116, BEAT = 60 / BPM, BAR = 4 * BEAT;
 export const ease = {
   out: (k) => 1 - (1 - k) ** 3,
   out5: (k) => 1 - (1 - k) ** 5,

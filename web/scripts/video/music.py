@@ -1,28 +1,34 @@
-"""The f1.h reel score: an original track written to the reel's edit (126 BPM, D minor), the way a promo editor
-scores a cut. Every section change lands on a picture cut. Instruments are in synth.py; nothing is sampled.
+"""The f1.h reel score: original drum and bass (174 BPM, D minor), written to the reel's edit, the way a promo editor
+scores a cut. The edit runs at 116 BPM, so two beats of picture are exactly three beats of music and every cut falls
+on the drum grid. The bar starts again at lights out and on each cut. Instruments are in synth.py; nothing is sampled.
 
-  intro      (start -> lights out)   a low drone swelling, ticking hats, a riser; a breath of silence before the drop
-  the drop   (lights out)            crash + sub impact; kick, rolling bass and wide chords all land at once
-  each cut   (the reel's "cut" cues) a one-beat riser, the drums drop out for half a beat, a crash on the cut,
-                                     and the next section is bigger: the arpeggio comes in, then open hats, then
-                                     the arpeggio goes up an octave and the chords open up
+  intro      (start -> lights out)   pads opening up, a filtered break fading in, a snare roll, a breath of silence
+  the drop   (lights out)            crash + sub impact; the two-step break, sub and growling bass land together
+  each cut   (the reel's "cut" cues) a snare fill into a crash, and the next section is bigger: a ride and ghost
+                                     notes, then a bass that moves faster and an arpeggio, then all of it brighter
   the end    ("end" cue)             the band stops on a final D minor stab and impact, ringing out in the room
 
     build(cues, duration) -> stereo float array [n, 2] at 44.1 kHz, peak -1 dBFS
 """
 import numpy as np
 
-from synth import (SR, clap, crash, filt, hat, hz, impact, kick, pluck, reverb, riser, sub, supersaw)
+from synth import (SR, crash, dnb_kick, filt, hat, hz, impact, pluck, reese, reverb, ride, riser, snare, sub, supersaw)
 
-BEAT = 60 / 126
-CHORDS = {                                     # close voicings around D3, and the bass note for each
-    'Dm': (('D3', 'F3', 'A3', 'D4'), 'D2'),
-    'Bb': (('Bb2', 'D3', 'F3', 'Bb3'), 'Bb1'),
-    'C': (('C3', 'E3', 'G3', 'C4'), 'C2'),
-    'F': (('C3', 'F3', 'A3', 'C4'), 'F1'),
+BEAT = 60 / 174
+CHORDS = {                                     # wide minor voicings, and the bass note for each
+    'Dm9': (('D3', 'F3', 'A3', 'E4'), 'D1'),
+    'Bbmaj7': (('D3', 'F3', 'A3', 'Bb3'), 'Bb0'),
+    'Gm9': (('D3', 'F3', 'A3', 'Bb3'), 'G1'),
+    'C': (('C3', 'E3', 'G3', 'D4'), 'C1'),
 }
-# one chord per two-beat-offset bar, so the cuts (6, 14 and 22 beats after lights out) fall on chord changes
-PROGRESSION = ['Dm', 'Bb', 'Dm', 'C', 'Bb', 'F', 'Dm', 'C']
+PROGRESSION = ['Dm9', 'Bbmaj7', 'C', 'Gm9']    # one bar each, from the start of every section
+
+# positions in beats within a 4-beat bar
+KICKS = (0.0, 2.5)                             # the two-step: kick, snare, (gap) kick, snare
+SNARES = (1.0, 3.0)
+GHOSTS = ((1.75, 0.16), (2.25, 0.2), (3.75, 0.14))
+BASS = (((0.0, 0.9, 1.0), (1.5, 0.45, 1.0), (2.0, 0.45, 1.5), (3.5, 0.45, 1.0)),          # (beat, length, pitch)
+        ((0.0, 0.7, 1.0), (0.75, 0.45, 1.0), (1.5, 0.45, 2.0), (2.0, 0.45, 1.0), (2.75, 0.7, 1.5), (3.5, 0.45, 2.0)))
 
 
 def _add(buf, x, t, gain=1.0):
@@ -39,14 +45,6 @@ def _pan(x, p):
     """p from -1 (left) to 1 (right), constant power."""
     a = (p + 1) * np.pi / 4
     return np.stack([x * np.cos(a), x * np.sin(a)], axis=1)
-
-
-def _bass(freq, dur):
-    """The rolling bass: a sub sine with a short filtered saw on top for definition on phone speakers."""
-    n = int(dur * SR); t = np.arange(n) / SR
-    saw = 2 * ((freq * 2 * t) % 1.0) - 1
-    top = filt(saw, 'low', 900) * (0.25 + 0.75 * np.exp(-t / 0.06)) * 0.6
-    return sub(freq, dur, 0.55) + top * np.minimum(1, t / 0.003)
 
 
 def _comp(x, thr=0.25, ratio=3.0, attack=0.004, release=0.12):
@@ -71,97 +69,123 @@ def _ducker(n, kicks, depth=0.6, recover=0.13):
 
 def build(cues, duration):
     n = int(duration * SR) + SR
-    out_t = next((q['t'] for q in cues if q['type'] == 'lightsout'), 6 * BEAT)
+    out_t = next((q['t'] for q in cues if q['type'] == 'lightsout'), 9 * BEAT)
     end_t = next((q['t'] for q in cues if q['type'] == 'end'), duration - 3)
     cuts = sorted(q['t'] for q in cues if q['type'] == 'cut' and out_t < q['t'] < end_t)
-    beats = np.arange(out_t, end_t - 1e-6, BEAT)          # the groove's beat grid, from lights out to the end card
+    marks = [out_t] + cuts + [end_t]                       # section boundaries: the bar restarts at each one
 
-    drums, bass, synths, fx = (np.zeros((n, 2)) for _ in range(4))
+    drums, tops, bass, growl, synths, fx = (np.zeros((n, 2)) for _ in range(6))
+    kicks = []
+
+    def hit_kick(t, g=0.9):
+        _add(drums, dnb_kick(g), t); kicks.append(t)
 
     # ---- intro: tension under the start lights --------------------------------------------------------------
     k = int(out_t * SR); t = np.arange(k) / SR
-    drone = (np.sin(2 * np.pi * hz('D1') * t) + 0.5 * np.sin(2 * np.pi * hz('D2') * t)
-             + 0.25 * filt(supersaw(hz('A2'), out_t, voices=5, bright=0.0)[:, 0], 'low', 300))
-    drone *= (t / out_t) ** 1.5 * 0.4
-    pad = sum(supersaw(hz(x), out_t, voices=7, bright=1.0) for x in CHORDS['Dm'][0]) / 4
-    dark, open_ = filt(pad, 'low', 350), filt(pad, 'low', 3500)
-    o = ((t / out_t) ** 2)[:, None]
-    _add(synths, (dark * (1 - o) + open_ * o) * (0.3 + 0.7 * t / out_t)[:, None], 0, 1.4)
-    _add(bass, drone[: max(0, k - int(0.06 * SR))], 0)                  # the breath before the drop: 60 ms of nothing
-    for i in range(int(out_t / (BEAT / 2)) - 1):
-        _add(drums, _pan(hat(level=0.18 + 0.1 * (i % 2)), 0.3 if i % 2 else -0.3), i * BEAT / 2)
-    _add(fx, riser(2 * BEAT, 0.5), out_t - 2 * BEAT)
+    pad = sum(supersaw(hz(x), out_t, voices=7, bright=1.0) for x in CHORDS['Dm9'][0]) / 4
+    dark, open_ = filt(pad, 'low', 350), filt(pad, 'low', 4000)
+    m = min(k, len(pad)); o = ((t[:m] / out_t) ** 2)[:, None]
+    _add(synths, (dark[:m] * (1 - o) + open_[:m] * o) * (0.3 + 0.7 * t[:m] / out_t)[:, None], 0, 1.5)
+    drone = np.sin(2 * np.pi * hz('D1') * t) + 0.5 * np.sin(2 * np.pi * hz('D2') * t)
+    _add(bass, (drone * (t / out_t) ** 1.5 * 0.35)[: max(0, k - int(0.07 * SR))], 0)    # a breath of silence at the end
+    tease = np.zeros((n, 2))                               # the break through a closed filter, counted back from the drop
+    for q in range(5, int(out_t / (BEAT / 2) + 1e-6) + 1):
+        tb, pos = max(0.0, out_t - q * BEAT / 2), (-q / 2) % 4
+        g = 0.25 + 0.75 * tb / out_t
+        if pos in KICKS: _add(tease, dnb_kick(0.6 * g), tb)
+        if pos in SNARES: _add(tease, snare(0.6 * g), tb)
+        _add(tease, hat(level=0.2 * g), tb)
+    drums += filt(tease, 'low', 900)
+    for q in range(8, 1, -1):                              # the roll: 16ths over the last two beats, louder as it goes
+        _add(drums, snare(0.2 + 0.055 * (8 - q), tight=True), out_t - q * BEAT / 4)
+    rise = min(6 * BEAT, out_t)
+    _add(fx, riser(rise, 0.6), out_t - rise)
 
-    # ---- the drop ---------------------------------------------------------------------------------------------
-    _add(drums, crash(0.55), out_t)
-    _add(bass, impact(0.45), out_t)
+    # ---- sections: each one starts a new phrase and adds a layer -----------------------------------------------
+    for si in range(len(marks) - 1):
+        a, b = marks[si], marks[si + 1]
+        total = int(round((b - a) / BEAT))                 # whole beats in this section (9 or 12 in the result reel)
+        _add(drums, crash(0.55 if si == 0 else 0.45), a)
+        _add(bass, impact(0.45 if si == 0 else 0.22), a)
+        bright = (0.4, 0.55, 0.75, 0.95)[min(si, 3)]
+        fill = 1 if total > 2 else 0                       # the last beat before the next mark is a snare fill
+        groove = total - fill
 
-    # ---- sections: energy steps up at every cut ----------------------------------------------------------------
-    def section(tb):
-        return sum(tb >= c - 1e-6 for c in cuts)                       # 0 before the first cut, 1 after it, ...
+        def inside(x):
+            return x < groove - 1e-6 and a + x * BEAT < b - 1e-6
 
-    kicks = []
-    for bi, tb in enumerate(beats):
-        s = section(tb)
-        next_cut = next((c for c in cuts if c > tb + 1e-6), end_t)
-        dropout = next_cut - tb <= BEAT + 1e-6          # the beat before a cut: only the kick, the riser takes over
-        _add(drums, kick(0.55), tb); kicks.append(tb)
-        if bi % 2 == 1 and not dropout:
-            _add(drums, _pan(clap(0.8), 0.05), tb)
-        if not dropout:                                               # offbeat hat; open hats from the second cut on
-            _add(drums, _pan(hat(open_=s >= 2, level=0.32), 0.25), tb + BEAT / 2)
-            if s >= 1:
-                for q in (0.25, 0.75):
-                    _add(drums, _pan(hat(level=0.12), -0.35), tb + q * BEAT)
+        for bar in range(int(np.ceil(total / 4))):
+            t0 = 4 * bar
+            for p in KICKS:
+                if inside(t0 + p): hit_kick(a + (t0 + p) * BEAT)
+            if si >= 2 and bar % 2 == 1 and inside(t0 + 1.5): hit_kick(a + (t0 + 1.5) * BEAT, 0.6)
+            for p in SNARES:
+                if inside(t0 + p): _add(drums, _pan(snare(0.95), 0.03), a + (t0 + p) * BEAT)
+            if si >= 1 or bar % 2 == 1:
+                for p, g in GHOSTS:
+                    if inside(t0 + p): _add(drums, _pan(snare(g, tight=True), -0.15), a + (t0 + p) * BEAT)
+            for e in range(16):                            # 16th hats with a little swing
+                x = t0 + e / 4 + (0.03 if e % 2 else 0)
+                if not inside(x): continue
+                if e % 4 == 2: _add(tops, _pan(hat(open_=si >= 2 and e == 14, level=0.3), 0.25), a + x * BEAT)
+                elif e % 2 == 0: _add(tops, _pan(hat(level=0.2), -0.2), a + x * BEAT)
+                elif si >= 1: _add(tops, _pan(hat(level=0.09), -0.4), a + x * BEAT)
+            if si >= 1:
+                for e in range(4):
+                    if inside(t0 + e): _add(tops, _pan(ride(0.13 + 0.03 * min(si, 3)), 0.35), a + (t0 + e) * BEAT)
 
-    for c in cuts:                                                     # the editor's move on every cut
-        _add(fx, riser(BEAT, 0.55), c - BEAT)
-        _add(drums, crash(0.5), c)
-        _add(bass, impact(0.25), c)
+            # harmony for this bar
+            notes, root = CHORDS[PROGRESSION[bar % len(PROGRESSION)]]
+            f0 = hz(root)
+            if f0 < 32: f0 *= 2                            # nothing so low that it only eats headroom
+            ta, tz = a + t0 * BEAT, min(b, a + (t0 + 4) * BEAT)
+            if tz - ta > 0.1:
+                chord = sum(supersaw(hz(x), tz - ta, voices=7, detune=0.012, bright=bright) for x in notes) / len(notes)
+                mm = len(chord)
+                fade = np.minimum(1, np.arange(mm) / (0.02 * SR)) * np.minimum(1, (mm - np.arange(mm)) / (0.04 * SR))
+                _add(synths, chord * fade[:, None], ta, 1.25 + 0.2 * si)
+            for p, ln, mult in BASS[1 if si >= 2 or bar % 2 else 0]:
+                x = t0 + p
+                if not inside(x): continue
+                ln = min(ln, groove - x) * BEAT
+                if ln < 0.06: continue
+                f = f0 * mult
+                _add(bass, sub(f if f < 75 else f / 2, ln, 0.6), a + x * BEAT)
+                _add(growl, reese(f * 2, ln, bright, wobble=(0, 0, 174 / 60, 174 / 30)[min(si, 3)]), a + x * BEAT, 0.5 + 0.06 * si)
+            if si >= 2:                                    # a fast arpeggio over the top
+                tones = [hz(x) * (4 if si >= 3 else 2) for x in notes]
+                for e, deg in enumerate((0, 2, 3, 1, 3, 2, 0, 3)):
+                    x = t0 + e / 2
+                    if inside(x): _add(synths, _pan(pluck(tones[deg], 0.2, 0.42), -0.5 if e % 2 else 0.5), a + x * BEAT)
 
-    # ---- harmony: chords, rolling bass, arpeggio ----------------------------------------------------------------
-    marks = [out_t] + [out_t + (2 + 4 * i) * BEAT for i in range(64)]
-    marks = [m for m in marks if m < end_t - 1e-6] + [end_t]
-    for ci in range(len(marks) - 1):
-        a, b = marks[ci], marks[ci + 1]
-        notes, root = CHORDS[PROGRESSION[ci % len(PROGRESSION)]]
-        s = section(a + 1e-3)
-        bright = (0.45, 0.6, 0.75, 0.9)[min(s, 3)]
-        pad = sum(supersaw(hz(x), b - a + 0.05, voices=7, detune=0.011 + 0.003 * s, bright=bright) for x in notes) / len(notes)
-        m = len(pad); fade = np.minimum(1, np.arange(m) / (0.008 * SR)) * np.minimum(1, (m - np.arange(m)) / (0.04 * SR))
-        _add(synths, pad * fade[:, None], a, 2.3 + 0.3 * s)
-        tb = a
-        while tb < b - 1e-6:                                          # bass on the offbeat 8ths (the kick owns the beat)
-            _add(bass, _bass(hz(root), BEAT / 2 * 0.9), tb + BEAT / 2, 0.8)
-            tb += BEAT
-        if s >= 1:                                                     # 16th-note arpeggio over the chord
-            oct_up = 2.0 if s >= 3 else 1.0
-            tones = [hz(x) * 2 * oct_up for x in notes]
-            pattern = [0, 2, 3, 1, 2, 3, 0, 2]
-            i, tb = 0, a
-            while tb < b - BEAT / 4 + 1e-6:
-                f = tones[pattern[i % len(pattern)] % len(tones)]
-                _add(synths, _pan(pluck(f, 0.2, 0.5), -0.45 if i % 2 else 0.45), tb)
-                i += 1; tb += BEAT / 4
+        if fill:                                           # into the cut (or the end): a rising 16th snare fill and a riser
+            for e in range(4):
+                _add(drums, _pan(snare(0.4 + 0.13 * e, tight=e < 3), (-0.3, 0.3, -0.15, 0)[e]), b - (4 - e) * BEAT / 4)
+            hit_kick(b - BEAT, 0.6)
+            _add(fx, riser(2 * BEAT, 0.5), b - 2 * BEAT)
 
     # ---- the end: a final stab, ringing out -----------------------------------------------------------------------
-    notes, root = CHORDS['Dm']
+    notes = CHORDS['Dm9'][0]
     stab = sum(supersaw(hz(x), 3.2, voices=7, detune=0.014, bright=0.8) for x in notes + ('A4', 'D5')) / 6
     stab *= np.exp(-np.arange(len(stab)) / (0.9 * SR))[:, None]
     _add(synths, stab, end_t, 2.2)
+    tail = reese(hz('D2'), 1.4, 0.7)
+    _add(growl, tail * np.exp(-np.arange(len(tail)) / (0.4 * SR))[:, None], end_t, 0.6)
     _add(bass, sub(hz('D1'), 2.6, 0.55) * np.exp(-np.arange(int(2.6 * SR)) / (0.8 * SR)), end_t)
     _add(bass, impact(0.5), end_t)
-    _add(drums, kick(0.65), end_t)
     _add(drums, crash(0.6), end_t)
+    hit_kick(end_t)
 
     # ---- mix ------------------------------------------------------------------------------------------------------
-    pump = _ducker(n, kicks)[:, None]
-    bass = filt(bass, 'high', 28) * pump
-    synths = reverb(filt(synths, 'high', 160), 1.6, 0.25) * (0.35 + 0.65 * pump)
-    drums = reverb(filt(drums, 'high', 38), 0.9, 0.1)
+    pump = _ducker(n, kicks, depth=0.55, recover=0.07)[:, None]        # quick, so the bass is back before the next hit
+    low = filt(bass, 'high', 28).mean(axis=1, keepdims=True) * pump    # the sub is mono
+    growl = filt(growl, 'high', 90) * pump
+    synths = reverb(filt(synths, 'high', 220), 1.8, 0.28) * (0.5 + 0.5 * pump)
+    drums = reverb(_comp(filt(drums, 'high', 35), thr=0.5, ratio=3.0), 0.5, 0.07)
+    tops = reverb(tops, 0.6, 0.08)
     fx = reverb(filt(fx, 'high', 200), 1.8, 0.3)
-    mixdown = 1.0 * drums + 0.75 * bass + 1.0 * synths + 0.55 * fx
-    mixdown = _comp(mixdown, thr=0.35, ratio=2.5)
+    mixdown = 1.2 * drums + 0.85 * tops + 0.5 * low + 0.8 * growl + 1.0 * synths + 0.5 * fx
+    mixdown = _comp(mixdown, thr=0.4, ratio=2.5)
     mixdown = mixdown / (np.sqrt(np.mean(mixdown[: int(end_t * SR)] ** 2)) + 1e-9) * 0.2   # about -14 dBFS RMS
     mixdown = 0.9 * np.tanh(mixdown / 0.9)                                                  # soft ceiling at -1 dBFS
     return mixdown[:n]

@@ -31,7 +31,7 @@ await ctx.route("http://reel.local/**", (route) => {
                  ".glb": "model/gltf-binary", ".wasm": "application/wasm" }[path.extname(file)] || "application/octet-stream";
   route.fulfill({ status: 200, contentType: type, body: fs.readFileSync(file) });
 });
-// REEL_BPM: cut to another tempo than 126; REEL_SILENT=1: no music credit (the song comes from an Instagram sticker)
+// REEL_BPM: cut to another tempo than 116; REEL_SILENT=1: no music credit (the song comes from an Instagram sticker)
 await ctx.addInitScript(([bpm, silent]) => { window.__BPM = bpm; window.__SILENT = silent; },
   [Number(process.env.REEL_BPM) || 0, process.env.REEL_SILENT === "1"]);
 await ctx.addInitScript(([s, k, f, c]) => { window.__SITE = s; window.__KIND = k; window.__FORMAT = f; window.__CAR_STILL = c; },

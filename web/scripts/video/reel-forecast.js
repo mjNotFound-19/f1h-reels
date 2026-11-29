@@ -1,4 +1,4 @@
-// The forecast reel, before a race (or a sprint). Cut on the beat (126 BPM): lights, the question, the favourite,
+// The forecast reel, before a race (or a sprint). Cut on the beat (116 BPM): lights, the question, the favourite,
 // the top five, the circuit, the plan, the end card. 11 bars.
 import { tw, h, count, cue, BEAT, BAR } from "./reel-engine.js";
 import { stage, scene, letters, slam, wipe, sweep, lights } from "./reel-fx.js";

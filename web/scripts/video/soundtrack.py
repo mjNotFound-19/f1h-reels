@@ -1,4 +1,4 @@
-"""Soundtrack for an f1.h reel: the original score (music.py: 126 BPM, D minor, written to the edit's cues) with the
+"""Soundtrack for an f1.h reel: the original score (music.py: drum and bass, 174 BPM, D minor, written to the edit's cues) with the
 start-light beeps, the synthesized engine (engine.py) and small effects on the reel's cues, mixed as one piece.
 Generated here: no samples, no third-party audio.
 
